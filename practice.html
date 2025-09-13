@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Smart Campus Assistant — Demo</title>
+  <style>
+    :root{--accent:#4f46e5;--muted:#6b7280;--bg:#f8fafc}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:#0f172a}
+    .app{max-width:980px;margin:28px auto;padding:18px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+    h1{margin:0;font-size:20px}
+    .layout{display:grid;grid-template-columns:360px 1fr;gap:12px}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}}
+    .panel{background:#fff;border-radius:12px;padding:12px;box-shadow:0 6px 20px rgba(2,6,23,0.06)}
+    .kb{display:flex;flex-direction:column;gap:8px}
+    .suggest{background:#f1f5f9;padding:8px;border-radius:10px;cursor:pointer;color:var(--accent);font-weight:600}
+    .chatWrap{display:flex;flex-direction:column;height:72vh}
+    .messages{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+    .msg{max-width:78%;padding:10px;border-radius:12px;line-height:1.3}
+    .msg.user{align-self:flex-end;background:linear-gradient(90deg,#eef2ff,#eefcff);border:1px solid rgba(79,70,229,0.08)}
+    .msg.bot{align-self:flex-start;background:#111827;color:#fff}
+    .inputBar{display:flex;gap:8px;padding:10px;border-top:1px solid #eef2f6;background:transparent}
+    input[type="text"]{flex:1;padding:10px;border-radius:10px;border:1px solid #e6edf3}
+    button{background:var(--accent);color:#fff;padding:10px 12px;border-radius:10px;border:none;cursor:pointer}
+    .meta{font-size:13px;color:var(--muted);margin-top:8px}
+    .result-block{background:#0b1220;padding:10px;border-radius:10px;color:white;white-space:pre-wrap;font-family:ui-monospace,monospace}
+    .hint{font-size:13px;color:var(--muted)}
+    .small{font-size:13px;color:var(--muted)}
+    .clearBtn{background:transparent;border:1px solid #e6edf3;color:var(--accent);padding:6px 10px;border-radius:8px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header><h1>Smart Campus Assistant (Demo)</h1><div class="small">Local demo — no server</div></header>
+
+    <div class="layout">
+      <!-- left: quick questions + database preview -->
+      <aside class="panel">
+        <h3 style="margin-top:0">Quick Questions</h3>
+        <div class="kb">
+          <div class="suggest" data-q="What are today's lectures for Computer Science?">Today's Computer Science schedule</div>
+          <div class="suggest" data-q="Where is the main library and when is it open?">Library location & hours</div>
+          <div class="suggest" data-q="How to apply for leave from exams?">Administrative procedures: leave</div>
+          <div class="suggest" data-q="What are vegetarian options in the cafeteria?">Cafeteria - vegetarian options</div>
+          <div class="suggest" data-q="Can I book a study room in library?">Book library study room</div>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid #f0f3f7">
+        <h3 style="margin:0 0 8px 0">Campus DB (sample)</h3>
+        <div class="small">
+          <strong>Schedules:</strong><br>
+          CS101 Lectures — Mon/Wed 10:00-11:30 (Room B3)<br>
+          EE202 Labs — Tue 14:00-16:00 (Lab 2)<br><br>
+
+          <strong>Facilities:</strong><br>
+          Gym (Building D, 6am-10pm), Swimming Pool (E block, 6am-8pm)<br><br>
+
+          <strong>Dining:</strong><br>
+          Main Cafeteria — Veg options: Dal, Sabzi, Chapati; Timings 7am–9pm<br><br>
+
+          <strong>Library:</strong><br>
+          Main Library — Open 8am–10pm; Study rooms: reserve via portal; Borrow 5 books/user<br><br>
+
+          <strong>Administration:</strong><br>
+          Leave form: admin.example.edu/leave — require advisor signature
+        </div>
+      </aside>
+
+      <!-- right: chat -->
+      <main class="panel chatWrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div class="small">Ask about schedules, facilities, dining, library & admin</div>
+          <div><button class="clearBtn" id="clearBtn">Clear</button></div>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <form id="chatForm" class="inputBar" onsubmit="return false;">
+          <input id="query" type="text" placeholder="Type a question (try: 'Where is the library?')" autocomplete="off"/>
+          <button id="sendBtn" type="submit">Send</button>
+        </form>
+
+        <div class="meta">Tip: click any quick question on the left to load and send it.</div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    /***************
+     * Simple Campus DB (client-side demo)
+     * Each record has: id, category, title, keywords[], answer
+     ***************/
+    const campusDB = [
+      {id:'s1', category:'schedule', title:'CS101 Lecture', keywords:['cs101','computer science','lecture','cs'], answer:
+`CS101 Lectures:
+- Mon 10:00–11:30 — Room B3
+- Wed 10:00–11:30 — Room B3
+Instructor: Dr. S. Rao`},
+      {id:'s2', category:'schedule', title:'EE202 Lab', keywords:['ee202','lab','electronics','ee'], answer:
+`EE202 Labs:
+- Tue 14:00–16:00 — Lab 2
+Bring: Lab coat, ID`},
+      {id:'f1', category:'facility', title:'Main Library', keywords:['library','main library','study room'], answer:
+`Main Library (Central)
+Location: Block A, Ground floor.
+Hours: 08:00 — 22:00
+Study rooms: 8 rooms; reserve via https://campus.example.edu/library/reserve`},
+      {id:'f2', category:'facility', title:'Gym & Pool', keywords:['gym','swimming','pool','sports'], answer:
+`Campus Sports Complex (Building D/E)
+- Gym: 06:00 — 22:00
+- Swimming Pool: 06:00 — 20:00
+Membership: show student ID at reception`},
+      {id:'d1', category:'dining', title:'Main Cafeteria', keywords:['cafeteria','food','dining','veg'], answer:
+`Main Cafeteria Menu (Veg highlights):
+- Dal Makhani
+- Mixed Vegetable Sabzi
+- Chapati / Rice
+Timings: 07:00 — 21:00`},
+      {id:'l1', category:'library', title:'Borrowing Rules', keywords:['borrow','books','loan','library rules'], answer:
+`Library Borrowing:
+- Students may borrow up to 5 books.
+- Loan period: 14 days (renewable online).
+- Fine: ₹2/day after due date.`},
+      {id:'a1', category:'admin', title:'Leave Procedure', keywords:['leave','exam leave','absence','leave form'], answer:
+`Leave Procedure:
+1. Download leave form at https://admin.example.edu/leave
+2. Fill details & get advisor signature
+3. Submit to Student Affairs office (Room 101) or upload scanned copy via portal.`}
+    ];
+
+    // simple tokenization + scoring
+    function scoreQuery(q){
+      const qlow=q.toLowerCase();
+      const terms=qlow.split(/[^a-z0-9]+/).filter(Boolean);
+      return campusDB.map(record=>{
+        let score=0;
+        for(const kw of record.keywords){
+          if(qlow.includes(kw)) score += 10;
+        }
+        for(const t of terms){
+          if(record.title.toLowerCase().includes(t)) score += 2;
+        }
+        // small fuzzy: token overlap with answer
+        for(const t of terms){
+          if(record.answer.toLowerCase().includes(t)) score += 1;
+        }
+        return {...record, score};
+      }).sort((a,b)=>b.score-a.score);
+    }
+
+    // UI helpers
+    const messagesEl=document.getElementById('messages');
+    const queryInput=document.getElementById('query');
+    const sendBtn=document.getElementById('sendBtn');
+    const chatForm=document.getElementById('chatForm');
+    const clearBtn=document.getElementById('clearBtn');
+
+    function appendMessage(text, who='bot'){
+      const div=document.createElement('div');
+      div.className='msg ' + (who==='user' ? 'user' : 'bot');
+      if(who==='bot'){
+        // typing animation simulation
+        const dot=document.createElement('span');
+        dot.textContent='•  ';
+        div.appendChild(dot);
+        const content=document.createElement('span');
+        content.textContent=''; div.appendChild(content);
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        // type text
+        let i=0;
+        const id=setInterval(()=>{ content.textContent += text[i++] || ''; messagesEl.scrollTop = messagesEl.scrollHeight; if(i>text.length){ clearInterval(id); } }, 10);
+      } else {
+        div.textContent=text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    }
+
+    function answerQuery(q){
+      appendMessage(q,'user');
+      const scored = scoreQuery(q);
+      const best = scored[0];
+      // thresholding: if best.score is 0, show fallback
+      if(best.score >= 6){
+        // show best answer plus quick links to related items
+        let output = `${best.title}\n\n${best.answer}\n\nRelated: `;
+        const related = scored.filter(r=>r.id!==best.id && r.score>0).slice(0,3).map(r=>r.title);
+        output += (related.length? related.join(' • '): 'No related items found.');
+        appendMessage(output,'bot');
+      } else {
+        // fallback generic help with suggestions
+        let output = "I couldn't find an exact match in the campus database. Try one of these quick questions:\n\n";
+        const suggestions = [
+          "Where is the main library and when is it open?",
+          "What are today's lectures for Computer Science?",
+          "How to reserve a study room in library?",
+          "What are vegetarian options in the cafeteria?"
+        ];
+        output += suggestions.map(s=>'• ${s}').join('\n');
+        appendMessage(output,'bot');
+      }
+    }
+
+    // wire up form & suggestions
+    chatForm.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const q = queryInput.value.trim();
+      if(!q) return;
+      answerQuery(q);
+      queryInput.value='';
+    });
+    document.querySelectorAll('.suggest').forEach(el=>{
+      el.addEventListener('click', ()=>{ const q = el.dataset.q; queryInput.value=q; answerQuery(q); });
+    });
+    clearBtn.addEventListener('click', ()=>{ messagesEl.innerHTML=''; });
+
+    // accessibility: focus input on load
+    window.addEventListener('load', ()=>{ queryInput.focus(); });
+
+    /*******************************
+     * Note: To integrate a real AI (OpenAI / Claude):
+     *  - Do NOT call the AI from frontend (would expose API key).
+     *  - Create a small backend endpoint (Node/Express) that securely stores your API key.
+     *  - Frontend calls your backend like: POST /api/ask { question, context }
+     *  - Backend forwards request to OpenAI, returns the model reply.
+     *
+     * Example backend (very short, not included in demo):
+     * fetch('https://api.openai.com/v1/chat/completions', {method:'POST', headers:{Authorization:'Bearer '+process.env.OPENAI_KEY}})
+     *
+     * If you want, I can give you that backend code and show how to connect it securely.
+     *******************************/
+  </script>
+</body>
+</html>
